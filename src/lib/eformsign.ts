@@ -19,6 +19,7 @@ interface TemplateSchema {
 
 interface ProductFlags {
     isGoodlifeAllinoneLumpSum: boolean;
+    isPremium360: boolean;
     isTongsin: boolean;
     isRise: boolean;
     isCruise: boolean;
@@ -112,6 +113,9 @@ function getProductFlags(productName?: string): ProductFlags {
         isGoodlifeAllinoneLumpSum:
             productName === '굿라이프헬스케어 올인원(일시납)' ||
             (Boolean(productName?.includes('올인원')) && Boolean(productName?.includes('일시납'))),
+        isPremium360:
+            productName === '더좋은프리미엄360' ||
+            (Boolean(productName?.includes('프리미엄')) && Boolean(productName?.includes('360'))),
         isTongsin: productName === '더좋은통신결합',
         isRise: productName === '더좋은라이즈498',
         isCruise:
@@ -129,6 +133,7 @@ function resolveTemplateId(productName: string | undefined, configTemplateId: st
 
     const EFORMSIGN_TEMPLATE_ID_Hybrid698 = '4e2f0d0f49a24b7caa89fc9c5baf8506';
     const EFORMSIGN_TEMPLATE_ID_Premium540 = 'b9ecf11e1ed14beba8f6d925af8d26e6';
+    const EFORMSIGN_TEMPLATE_ID_Premium360 = 'ebeca79b4e42445e8e4c71ef0a2de571';
     const EFORMSIGN_TEMPLATE_ID_Tongsin = '009b8bca4f1c417a8774b22afccf8ccf';
     const EFORMSIGN_TEMPLATE_ID_Rise498 = '413d37beb6e8476498026303b14a6718';
     const EFORMSIGN_TEMPLATE_ID_Cruise = '9c8457e6d8b9433d8e87384d5accdc7b';
@@ -137,6 +142,7 @@ function resolveTemplateId(productName: string | undefined, configTemplateId: st
     const EFORMSIGN_TEMPLATE_ID_GoodlifeAllinoneLumpSum = '713c58a2a1c442e1b5d67b65653aded9';
 
     if (flags.isGoodlifeAllinoneLumpSum) return EFORMSIGN_TEMPLATE_ID_GoodlifeAllinoneLumpSum;
+    if (flags.isPremium360) return EFORMSIGN_TEMPLATE_ID_Premium360;
     if (productName === '더좋은하이브리드698') return EFORMSIGN_TEMPLATE_ID_Hybrid698;
     if (productName === '더좋은프리미엄540') return EFORMSIGN_TEMPLATE_ID_Premium540;
     if (productName === '더좋은통신결합') return EFORMSIGN_TEMPLATE_ID_Tongsin;
@@ -218,13 +224,14 @@ function buildUnifiedFieldMap(
     const productCountValue =
         flags.isTongsin
             ? '1구좌'
-            : flags.isRise || flags.isHealth580
+            : flags.isRise || flags.isHealth580 || flags.isPremium360
                 ? `${data.productCount}`
                 : `${data.productCount}구좌`;
 
     // 결제 정보 계산 (분할결제 상품 vs 단일결제 상품)
     const hasSplit = Boolean(data.paymentMethod1);
-    const isSplitProduct = flags.isGoodlifeAllinoneLumpSum || flags.isCruise;
+    const isLumpSumSplit = flags.isGoodlifeAllinoneLumpSum || flags.isPremium360;
+    const isSplitProduct = isLumpSumSplit || flags.isCruise;
 
     let paymentMethod1 = '';
     let cardCompany1 = '';
@@ -232,10 +239,10 @@ function buildUnifiedFieldMap(
     let cardExpiry1 = '';
     let installmentPeriod1 = '';
 
-    if (flags.isGoodlifeAllinoneLumpSum) {
-        paymentMethod1 = hasSplit
-            ? data.paymentMethod1 === 'card' ? '카드' : '계좌이체'
-            : data.paymentMethod === 'card' ? '카드' : '계좌이체';
+    if (isLumpSumSplit) {
+        const isCardFirst = hasSplit ? data.paymentMethod1 === 'card' : data.paymentMethod === 'card';
+        const bankMethodLabel = flags.isPremium360 ? 'CMS(계좌)' : '계좌이체';
+        paymentMethod1 = isCardFirst ? '카드' : bankMethodLabel;
         cardCompany1 = hasSplit && data.paymentMethod1 === 'card'
             ? data.paymentInfo1?.cardCompany || ''
             : data.paymentMethod1 === 'bank'
@@ -259,6 +266,11 @@ function buildUnifiedFieldMap(
         cardExpiry1 = data.paymentMethod1 === 'card' ? data.paymentInfo1?.cardExpiry || '' : '';
         installmentPeriod1 = data.paymentMethod1 === 'card' ? data.paymentInfo1?.installmentPeriod || '' : '';
     }
+
+    const isCardFirstForBeauty = hasSplit ? data.paymentMethod1 === 'card' : data.paymentMethod === 'card';
+    const beautyInstallment = isCardFirstForBeauty
+        ? (installmentPeriod1 === '일시불' ? '1' : installmentPeriod1.replace(/[^0-9]/g, ''))
+        : '';
 
     const isCardMain = isSplitProduct
         ? (hasSplit ? data.paymentMethod2 === 'card' : data.paymentMethod === 'card')
@@ -337,6 +349,18 @@ function buildUnifiedFieldMap(
         '결제자 관계': isThirdParty ? data.payerRelation || '' : '',
         '결제자 서명': isThirdParty ? data.payerSignature || '' : '',
 
+        // 미용제품 일시납 결제 및 결제자 정보 (더좋은프리미엄360)
+        '미용제품 결제방법': paymentMethod1,
+        '미용제품 할부': beautyInstallment,
+        '미용제품 유효기간': cardExpiry1,
+        '미용제품 카드/은행명': cardCompany1,
+        '미용제품 카드/계좌번호': cardNumber1,
+        '미용제품 결제자': isThirdParty ? data.payerName || '' : '',
+        '미용제품 성별': isThirdParty ? data.payerGender || '' : '',
+        '미용제품 관계': isThirdParty ? data.payerRelation || '' : '',
+        '미용제품 생년월일': isThirdParty ? data.payerBirth || '' : '',
+        '미용제품 연락처': isThirdParty ? data.payerPhone || '' : '',
+
         // 라이프서비스 / 정기 결제 정보
         '결제방법': paymentMethodMain,
         '결제방법2': paymentMethodMain,
@@ -399,6 +423,20 @@ function getFallbackFieldIds(flags: ProductFlags): string[] {
             '대상자3_관계', '대상자3_성명', '대상자3_생년월일', '대상자3_성별', '대상자3_전화번호',
             '상품내용고지', '개인정보수집', '제3자제공', '마케팅정보동의',
             '계약일자', '영업자 소속', '영업자 성명', '영업자 연락처',
+        ];
+    }
+    if (flags.isPremium360) {
+        return [
+            '계약자 생년월일', '계약자 성별', '계약자 성명', '계약자 주소', '계약자 연락처', '구좌수',
+            '미용제품 결제방법', '미용제품 할부', '미용제품 유효기간', '미용제품 카드/은행명', '미용제품 카드/계좌번호',
+            '미용제품 결제자', '미용제품 성별', '미용제품 관계', '미용제품 생년월일', '미용제품 연락처', '결제자 서명',
+            '결제방법', '유효기간', '카드/은행명', '카드번호/계좌번호',
+            '상품내용고지', '개인정보수집', '제3자제공', '마케팅정보제공',
+            '계약자 서명', '계약일', '영업자 소속', '영업자 성명', '영업자 연락처',
+            '대상자1_관계', '대상자1_성명', '대상자1_생년월일', '대상자1_성별', '대상자1_연락처',
+            '대상자2_관계', '대상자2_성명', '대상자2_생년월일', '대상자2_성별', '대상자2_연락처',
+            '대상자3_관계', '대상자3_성명', '대상자3_생년월일', '대상자3_성별', '대상자3_연락처',
+            '대상자4_관계', '대상자4_성명', '대상자4_생년월일', '대상자4_성별', '대상자4_연락처',
         ];
     }
     if (flags.isTongsin) {
@@ -498,7 +536,7 @@ export async function createEformsignDocument(data: any) {
         // 템플릿 열람자 인증 방식에 맞춰 auth 설정 (auth_type이 'none'이면 생략)
         const includeFieldAuth = templateSchema
             ? templateSchema.readerAuthType === 'field'
-            : !flags.isGoodlifeAllinoneLumpSum;
+            : !flags.isGoodlifeAllinoneLumpSum && !flags.isPremium360;
         const authValue =
             (templateSchema?.readerAuthPwdField && unifiedFieldMap[templateSchema.readerAuthPwdField]) ||
             data.name;

@@ -294,6 +294,13 @@ const isGoodlifeAllinoneProduct = (productName?: string) =>
   productName === '굿라이프헬스케어 올인원(일시납)' ||
   (Boolean(productName?.includes('올인원')) && Boolean(productName?.includes('일시납')));
 
+const isPremium360Product = (productName?: string) =>
+  productName === '더좋은프리미엄360' ||
+  (Boolean(productName?.includes('프리미엄')) && Boolean(productName?.includes('360')));
+
+const isLumpSumSplitProduct = (productName?: string) =>
+  isGoodlifeAllinoneProduct(productName) || isPremium360Product(productName);
+
 const getStepIndex = (stepId: string) => {
   const idx = STEPS.findIndex((s) => s.id === stepId);
   return idx >= 0 ? idx : 0;
@@ -347,7 +354,7 @@ import { useToast } from '@/components/ToastContext';
 
 const RegistrationForm: React.FC<RegistrationFormProps> = ({ allowedProducts, linkId, initialProduct, initialSkipHealthcare, initialPrefillData }) => {
   const { toast } = useToast();
-  const allProducts = ['더좋은하이브리드698', '더좋은프리미엄540', '더좋은헬스케어580', '더좋은통신결합', '더좋은라이즈498', '좋은건강크루즈', '굿라이프헬스케어', '굿라이프헬스케어골드', '굿라이프헬스케어 올인원(일시납)'];
+  const allProducts = ['더좋은하이브리드698', '더좋은프리미엄540', '더좋은프리미엄360', '더좋은헬스케어580', '더좋은통신결합', '더좋은라이즈498', '좋은건강크루즈', '굿라이프헬스케어', '굿라이프헬스케어골드', '굿라이프헬스케어 올인원(일시납)'];
   const productsToDisplay = allowedProducts && allowedProducts.length > 0 ? allowedProducts : allProducts;
 
   const isValidInitialProduct = initialProduct && productsToDisplay.includes(initialProduct);
@@ -641,6 +648,7 @@ const RegistrationForm: React.FC<RegistrationFormProps> = ({ allowedProducts, li
     paymentDate: '5',
     isThirdPartyPayer: false,
     payerName: '',
+    payerGender: '남',
     payerBirth: '',
     payerPhone: '',
     payerRelation: '',
@@ -774,7 +782,7 @@ const RegistrationForm: React.FC<RegistrationFormProps> = ({ allowedProducts, li
 
   // 1회차 카드 정보가 바뀌고 '동일' 체크 상태일 때 2회차 정보 실시간 동기화
   useEffect(() => {
-    if (isSameCard && !(isGoodlifeAllinoneProduct(formData.product) && formData.isThirdPartyPayer)) {
+    if (isSameCard && !(isLumpSumSplitProduct(formData.product) && formData.isThirdPartyPayer)) {
       setFormData(prev => ({
         ...prev,
         paymentInfo2: {
@@ -795,7 +803,7 @@ const RegistrationForm: React.FC<RegistrationFormProps> = ({ allowedProducts, li
   ]);
 
   const handleSameCardToggle = (checked: boolean) => {
-    if (isGoodlifeAllinoneProduct(formData.product) && formData.isThirdPartyPayer) {
+    if (isLumpSumSplitProduct(formData.product) && formData.isThirdPartyPayer) {
       setIsSameCard(false);
       return;
     }
@@ -837,6 +845,7 @@ const RegistrationForm: React.FC<RegistrationFormProps> = ({ allowedProducts, li
         ...prev,
         isThirdPartyPayer: false,
         payerName: '',
+        payerGender: '남',
         payerBirth: '',
         payerPhone: '',
         payerRelation: '',
@@ -1003,13 +1012,13 @@ const RegistrationForm: React.FC<RegistrationFormProps> = ({ allowedProducts, li
     const activeCanvas =
       currentStepId === 'signature'
         ? sigCanvas.current?.getCanvas()
-        : (currentStepId === 'payment' && isGoodlifeAllinoneProduct(formData.product) && formData.isThirdPartyPayer
+        : (currentStepId === 'payment' && isLumpSumSplitProduct(formData.product) && formData.isThirdPartyPayer
           ? payerSigCanvas.current?.getCanvas()
           : undefined);
 
     if (
       currentStepId === 'payment' &&
-      isGoodlifeAllinoneProduct(formData.product) &&
+      isLumpSumSplitProduct(formData.product) &&
       formData.isThirdPartyPayer &&
       formData.payerSignature &&
       payerSigCanvas.current &&
@@ -1340,12 +1349,14 @@ const RegistrationForm: React.FC<RegistrationFormProps> = ({ allowedProducts, li
     }
     if (currentStepId === 'payment') { // Payment Details step
       const isGoodlifeAllinone = isGoodlifeAllinoneProduct(formData.product);
-      const isSplitPayment = formData.product === '좋은건강크루즈' || isGoodlifeAllinone;
+      const isPremium360 = isPremium360Product(formData.product);
+      const isLumpSumSplit = isGoodlifeAllinone || isPremium360;
+      const isSplitPayment = formData.product === '좋은건강크루즈' || isLumpSumSplit;
 
       if (isSplitPayment) {
-        const firstLabel = isGoodlifeAllinone ? '가전제품' : '1회차';
-        const secondLabel = isGoodlifeAllinone ? '라이프서비스' : '2~101회차';
-        if (isGoodlifeAllinone && formData.isThirdPartyPayer) {
+        const firstLabel = isGoodlifeAllinone ? '가전제품' : isPremium360 ? '미용제품' : '1회차';
+        const secondLabel = isGoodlifeAllinone ? '라이프서비스' : isPremium360 ? '상조부금' : '2~101회차';
+        if (isLumpSumSplit && formData.isThirdPartyPayer) {
           if (!formData.payerName?.trim() || !formData.payerBirth?.trim() || !formData.payerPhone?.trim() || !formData.payerRelation?.trim()) {
             toast('제3자 결제자 정보(성명, 생년월일, 연락처, 계약자와의 관계)를 모두 입력해 주세요.', 'warning');
             return;
@@ -1371,15 +1382,15 @@ const RegistrationForm: React.FC<RegistrationFormProps> = ({ allowedProducts, li
             updateFormData('payerSignature', payerSigUrl);
           }
         }
-        // 1회차 / 가전제품 검증
+        // 1회차 / 가전제품 / 미용제품 검증
         if (formData.paymentMethod1 === 'card') {
           const pureCard = formData.paymentInfo1.cardNumber.replace(/[^0-9]/g, '');
           if (!isValidCardNumber(pureCard) || !formData.paymentInfo1.cardCompany || !formData.paymentInfo1.cardExpiry) {
             toast(`${firstLabel} 카드 정보(11~16자리 번호, 유효기간, 카드사)를 모두 정확히 입력해 주세요.`, 'warning');
             return;
           }
-          if (isGoodlifeAllinone && !formData.paymentInfo1.installmentPeriod) {
-            toast('가전제품 할부 기간(1~24)을 입력해 주세요.', 'warning');
+          if (isLumpSumSplit && !formData.paymentInfo1.installmentPeriod) {
+            toast(`${firstLabel} 할부 기간(1~24)을 입력해 주세요.`, 'warning');
             return;
           }
         }
@@ -1774,7 +1785,7 @@ const RegistrationForm: React.FC<RegistrationFormProps> = ({ allowedProducts, li
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
                     <label className="text-[13px] font-bold text-sub ml-1 flex items-center gap-2"><Calendar size={14} /> 생년월일</label>
-                    <input type="text" placeholder={isGoodlifeAllinoneProduct(formData.product) ? '생년월일 6자리' : '생년월일 6자리 (예: 880805)'} maxLength={6} value={formData.residentId} onChange={(e) => updateFormData('residentId', e.target.value.replace(/[^0-9]/g, ''))} className="w-full bg-theme border border-theme rounded-2xl py-4.5 px-6 focus:border-indigo-500 outline-none font-bold text-base" />
+                    <input type="text" placeholder={isLumpSumSplitProduct(formData.product) ? '생년월일 6자리' : '생년월일 6자리 (예: 880805)'} maxLength={6} value={formData.residentId} onChange={(e) => updateFormData('residentId', e.target.value.replace(/[^0-9]/g, ''))} className="w-full bg-theme border border-theme rounded-2xl py-4.5 px-6 focus:border-indigo-500 outline-none font-bold text-base" />
                   </div>
                   <div className="space-y-2">
                     <label className="text-[13px] font-bold text-sub ml-1">성별</label>
@@ -2281,7 +2292,7 @@ const RegistrationForm: React.FC<RegistrationFormProps> = ({ allowedProducts, li
                       );
                     }
 
-                    if (prodName.includes('540') || prodName.includes('프리미엄')) {
+                    if (prodName.includes('540') || (prodName.includes('프리미엄') && !prodName.includes('360'))) {
                       return (
                         <>
                           <div className="flex justify-between items-center p-4 bg-indigo-500/5 rounded-2xl border border-indigo-500/10">
@@ -2420,8 +2431,10 @@ const RegistrationForm: React.FC<RegistrationFormProps> = ({ allowedProducts, li
               </div>
 
               {(() => {
-                const isGoodlifeAllinone = formData.product === '굿라이프헬스케어 올인원(일시납)' || (formData.product?.includes('올인원') && formData.product?.includes('일시납'));
-                const isSplitPayment = formData.product === '좋은건강크루즈' || isGoodlifeAllinone;
+                const isGoodlifeAllinone = isGoodlifeAllinoneProduct(formData.product);
+                const isPremium360 = isPremium360Product(formData.product);
+                const isLumpSumSplit = isGoodlifeAllinone || isPremium360;
+                const isSplitPayment = formData.product === '좋은건강크루즈' || isLumpSumSplit;
 
                 if (!isSplitPayment) {
                   return (
@@ -2532,42 +2545,56 @@ const RegistrationForm: React.FC<RegistrationFormProps> = ({ allowedProducts, li
                 const countNum = Number(formData.productCount) || 1;
                 const prodConfig = getProductConfig(formData.product);
 
-                // 1차 금액 (가전제품 일시납 또는 크루즈 1회차 선결제)
+                // 1차 금액 (가전제품/미용제품 일시납 또는 크루즈 1회차 선결제)
                 const firstAmountPerCount = (() => {
                   if (isGoodlifeAllinone) {
-                    const parsed = parseInt((prodConfig?.monthlyPayment1 || '2,280,000').replace(/[^0-9]/g, ''), 10);
+                    const match = (prodConfig?.monthlyPayment1 || '2,280,000').match(/[\d,]+/);
+                    const parsed = match ? parseInt(match[0].replace(/,/g, ''), 10) : NaN;
                     return !isNaN(parsed) && parsed > 0 ? parsed : 2280000;
+                  }
+                  if (isPremium360) {
+                    const match = (prodConfig?.monthlyPayment1 || '414,000').match(/[\d,]+/);
+                    const parsed = match ? parseInt(match[0].replace(/,/g, ''), 10) : NaN;
+                    return !isNaN(parsed) && parsed > 0 ? parsed : 414000;
                   }
                   return 600000;
                 })();
                 const firstTotalAmount = firstAmountPerCount * countNum;
 
                 // 1차 타이틀 및 문구
-                const firstSectionTitle = isGoodlifeAllinone 
-                  ? `가전제품 일시납 결제정보 (${firstTotalAmount.toLocaleString()}원)` 
-                  : `1회차 납부방법 (${firstTotalAmount.toLocaleString()}원)`;
+                const firstSectionTitle = isGoodlifeAllinone
+                  ? `가전제품 일시납 결제정보 (${firstTotalAmount.toLocaleString()}원)`
+                  : isPremium360
+                    ? `미용제품 일시납 결제정보 (${firstTotalAmount.toLocaleString()}원)`
+                    : `1회차 납부방법 (${firstTotalAmount.toLocaleString()}원)`;
                 const firstNoticeText = isGoodlifeAllinone
                   ? '※ 가전제품 상품대금은 위 계좌로 직접 입금해 주셔야 최종 접수가 완료됩니다.'
-                  : '※ 1회차 상품대금은 위 계좌로 직접 입금해 주셔야 최종 접수가 완료됩니다.';
+                  : isPremium360
+                    ? '※ 미용제품 상품대금은 위 계좌로 직접 입금해 주셔야 최종 접수가 완료됩니다.'
+                    : '※ 1회차 상품대금은 위 계좌로 직접 입금해 주셔야 최종 접수가 완료됩니다.';
 
-                // 2차 타이틀 (라이프서비스 또는 크루즈 2~101회차)
+                // 2차 타이틀 (라이프서비스 / 상조부금 / 크루즈 2~101회차)
                 const secondSectionTitle = isGoodlifeAllinone
                   ? `라이프서비스 결제정보 (${multiplyAmounts(prodConfig?.monthlyPayment2 || '1,000원(1~60회) 25,500원(61~180회)', countNum)})`
-                  : `2~101회차 납부방법 (${(27000 * countNum).toLocaleString()}원)`;
+                  : isPremium360
+                    ? `상조부금 결제정보 (${multiplyAmounts(prodConfig?.monthlyPayment2 || '1회차 18,000원 / 25~200회차 18,000원', countNum)})`
+                    : `2~101회차 납부방법 (${(27000 * countNum).toLocaleString()}원)`;
                 const sameCardCheckboxLabel = isGoodlifeAllinone
                   ? '가전제품 카드 정보와 동일'
-                  : '1회차 카드 정보와 동일';
+                  : isPremium360
+                    ? '미용제품 카드 정보와 동일'
+                    : '1회차 카드 정보와 동일';
 
                 return (
                   <div className="space-y-6">
-                    {/* --- 1회차 / 가전제품 결제정보 --- */}
+                    {/* --- 1회차 / 가전제품 / 미용제품 결제정보 --- */}
                     <div className="space-y-3.5 p-5 bg-indigo-50/10 dark:bg-indigo-950/5 rounded-3xl border border-indigo-100/50 dark:border-indigo-950/20">
                       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-indigo-100/30 pb-2">
                         <h3 className="text-sm font-black text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5">
                           <span className="w-1.5 h-1.5 rounded-full bg-indigo-500"></span>
                           {firstSectionTitle}
                         </h3>
-                        {isGoodlifeAllinone && (
+                        {isLumpSumSplit && (
                           <label
                             htmlFor="thirdPartyPayerCheckbox"
                             className="flex items-center gap-1.5 text-xs font-bold text-sub cursor-pointer select-none"
@@ -2584,7 +2611,7 @@ const RegistrationForm: React.FC<RegistrationFormProps> = ({ allowedProducts, li
                         )}
                       </div>
 
-                      {isGoodlifeAllinone && formData.isThirdPartyPayer && (
+                      {isLumpSumSplit && formData.isThirdPartyPayer && (
                         <motion.div
                           initial={{ opacity: 0, y: -6 }}
                           animate={{ opacity: 1, y: 0 }}
@@ -2604,6 +2631,27 @@ const RegistrationForm: React.FC<RegistrationFormProps> = ({ allowedProducts, li
                                 className="w-full bg-theme border border-theme rounded-2xl py-3.5 px-4 focus:border-indigo-500 outline-none text-sm font-bold"
                               />
                             </div>
+                            {isPremium360 && (
+                              <div className="space-y-1">
+                                <label className="text-[12px] font-bold text-sub ml-1 flex items-center gap-1.5"><User size={13} /> 결제자 성별</label>
+                                <div className="flex bg-theme p-1 rounded-2xl border border-theme h-[50px]">
+                                  <button
+                                    type="button"
+                                    onClick={() => updateFormData('payerGender', '남')}
+                                    className={`flex-1 rounded-xl text-sm font-bold transition-all ${formData.payerGender === '남' ? 'bg-indigo-600 text-white shadow-sm' : 'text-sub hover:text-indigo-500'}`}
+                                  >
+                                    남
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => updateFormData('payerGender', '여')}
+                                    className={`flex-1 rounded-xl text-sm font-bold transition-all ${formData.payerGender === '여' ? 'bg-indigo-600 text-white shadow-sm' : 'text-sub hover:text-indigo-500'}`}
+                                  >
+                                    여
+                                  </button>
+                                </div>
+                              </div>
+                            )}
                             <div className="space-y-1">
                               <label className="text-[12px] font-bold text-sub ml-1 flex items-center gap-1.5"><Calendar size={13} /> 결제자 생년월일</label>
                               <input
@@ -2719,9 +2767,9 @@ const RegistrationForm: React.FC<RegistrationFormProps> = ({ allowedProducts, li
                           </div>
                           <div className="space-y-1.5">
                             <label className="text-[12px] font-bold text-sub ml-1">
-                              할부 기간{isGoodlifeAllinone ? ' (1~24개월)' : ''}
+                              할부 기간{isLumpSumSplit ? ' (1~24개월)' : ''}
                             </label>
-                            {isGoodlifeAllinone ? (
+                            {isLumpSumSplit ? (
                               <>
                                 <div className="relative">
                                   <input
@@ -2777,7 +2825,7 @@ const RegistrationForm: React.FC<RegistrationFormProps> = ({ allowedProducts, li
                               </select>
                             )}
                           </div>
-                          {!isGoodlifeAllinone && renderInstallmentGuide()}
+                          {!isLumpSumSplit && renderInstallmentGuide()}
                         </div>
                       ) : (
                         <div className="p-5 bg-white dark:bg-zinc-900 border border-gray-150 dark:border-zinc-800 rounded-3xl text-center space-y-4 mt-3 shadow-inner">
@@ -2844,17 +2892,17 @@ const RegistrationForm: React.FC<RegistrationFormProps> = ({ allowedProducts, li
                               <input 
                                 type="checkbox" 
                                 id="sameCardCheckbox"
-                                checked={!(isGoodlifeAllinone && formData.isThirdPartyPayer) && isSameCard}
-                                disabled={isGoodlifeAllinone && formData.isThirdPartyPayer}
+                                checked={!(isLumpSumSplit && formData.isThirdPartyPayer) && isSameCard}
+                                disabled={isLumpSumSplit && formData.isThirdPartyPayer}
                                 onChange={(e) => handleSameCardToggle(e.target.checked)}
-                                className={`w-4 h-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 ${isGoodlifeAllinone && formData.isThirdPartyPayer ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
+                                className={`w-4 h-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 ${isLumpSumSplit && formData.isThirdPartyPayer ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
                               />
                               <label
                                 htmlFor="sameCardCheckbox"
-                                className={`text-xs font-bold select-none flex items-center gap-1.5 ${isGoodlifeAllinone && formData.isThirdPartyPayer ? 'text-sub/50 cursor-not-allowed' : 'text-sub cursor-pointer'}`}
+                                className={`text-xs font-bold select-none flex items-center gap-1.5 ${isLumpSumSplit && formData.isThirdPartyPayer ? 'text-sub/50 cursor-not-allowed' : 'text-sub cursor-pointer'}`}
                               >
                                 <span>{sameCardCheckboxLabel}</span>
-                                {isGoodlifeAllinone && formData.isThirdPartyPayer && (
+                                {isLumpSumSplit && formData.isThirdPartyPayer && (
                                   <span className="text-[11px] font-bold text-amber-600 dark:text-amber-400">
                                     (제3자 결제 시 적용 불가)
                                   </span>

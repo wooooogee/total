@@ -259,20 +259,24 @@ export async function registerAction(data: any) {
       };
 
       const isGoodlifeAllinoneLumpSum = data.product === '굿라이프헬스케어 올인원(일시납)' || (data.product?.includes('올인원') && data.product?.includes('일시납'));
-      const isSplitPayment = data.product === '좋은건강크루즈' || isGoodlifeAllinoneLumpSum;
+      const isPremium360 = data.product === '더좋은프리미엄360' || (Boolean(data.product?.includes('프리미엄')) && Boolean(data.product?.includes('360')));
+      const isSplitPayment = data.product === '좋은건강크루즈' || isGoodlifeAllinoneLumpSum || isPremium360;
 
       if (isGoodlifeAllinoneLumpSum) {
         sheetData['수령인성명'] = data.recipientName || '';
         sheetData['수령인관계'] = data.recipientRelation || '';
         sheetData['수령지주소'] = `${data.recipientAddress || ''} ${data.recipientAddressDetail || ''}`.trim();
         sheetData['수령인연락처'] = data.recipientPhone || '';
-      }
-      if (isGoodlifeAllinoneLumpSum) {
         sheetData['가전제품계약안내동의'] = data.applianceNoticeAgreed ? '동의' : '미동의';
         sheetData['가전제품개인정보동의'] = data.appliancePrivacyAgreed ? '동의' : '미동의';
+      }
+      if (isGoodlifeAllinoneLumpSum || isPremium360) {
         sheetData['제3자결제여부'] = data.isThirdPartyPayer ? 'Y' : 'N';
         if (data.isThirdPartyPayer) {
           sheetData['결제자성명'] = data.payerName || '';
+          if (isPremium360) {
+            sheetData['결제자성별'] = data.payerGender || '';
+          }
           sheetData['결제자생년월일'] = data.payerBirth || '';
           sheetData['결제자연락처'] = data.payerPhone || '';
           sheetData['결제자관계'] = data.payerRelation || '';
